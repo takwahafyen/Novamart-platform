@@ -171,7 +171,9 @@ test.describe('NovaMart Storefront E2E Journeys', () => {
 
       await test.step('Navigate to Cart and proceed to Checkout', async () => {
         await page.goto('/page/account/cart');
-        await expect(page.locator('.cart-table')).toBeVisible();
+        const cartTable = page.locator('.cart-table').first();
+        await expect(cartTable).toBeVisible();
+        await expect(cartTable).toContainText('E2E Classic Jacket');
         await page.locator('.cart-buttons a[href="/page/account/checkout"]').click();
 
         await page.waitForURL('**/page/account/checkout');
