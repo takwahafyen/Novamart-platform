@@ -5,7 +5,14 @@ import { useRouter } from "next/router";
 
 const TopBarDark = ({ topClass, fluid }) => {
   const router = useRouter();
-  const user = JSON.parse(localStorage.getItem("user"));
+  let user = null;
+  if (typeof window !== "undefined") {
+    try {
+      user = JSON.parse(localStorage.getItem("user"));
+    } catch {
+      user = null;
+    }
+  }
 
   const Logout = () => {
     localStorage.removeItem("user");
