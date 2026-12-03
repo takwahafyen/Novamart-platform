@@ -70,7 +70,7 @@ NovaMart enforces a **4-layer automated testing pyramid** executed automatically
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Unit Tests & Hooks** | Vitest + **Husky** | Local `pre-push` hook & GitHub Actions (`ubuntu-latest`) | None (isolated mocks) | Before every `git push` + Every Push & PR |
 | **2. Admin Dashboard Tests** | Vitest (`admin-dash/`) | Local & GitHub Actions (`ubuntu-latest`) | None | Every Push & PR (`ci.yml`) |
-| **3. API Integration & Coverage** | Vitest + Supertest + `v8` | GitHub Actions (`ubuntu-latest`) + Docker service | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`, enforces ≥75% coverage) |
+| **3. API Integration & Coverage** | Vitest + Supertest + `v8` | GitHub Actions (`ubuntu-latest`) + Docker service | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`, enforces ≥80% coverage) |
 | **4. Automated API Contract** | Postman + **Newman** | GitHub Actions (`ubuntu-latest`) + live Backend + Docker service | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`) |
 | **5. Load & Latency Smoke** | **k6** (`grafana/k6`) | GitHub Actions (`ubuntu-latest`) Docker container | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`, `p(95) < 500ms`) |
 | **6. E2E & Accessibility** | **Playwright** + **axe-core** | GitHub Actions (`ubuntu-latest`) + Next.js + Express + Docker service | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`) |
@@ -94,7 +94,7 @@ NovaMart enforces a **4-layer automated testing pyramid** executed automatically
   * Admin-only category & product creation (`403` vs `201`), public product listing & category lookup, and invalid ObjectId (`400`).
   * **Order & Stock Integrity**: Rejects orders exceeding `countInStock` (`400`), ignores client-tampered `cartTotal` / `orderStatus`, computes totals strictly server-side, decrements product stock in MongoDB, enforces order ownership (`403` for other users), and restricts status updates & `/api/dashboard/dashboard-data` to admins.
   * **Multer File Upload & Rate Limit**: Uploads a real `multipart/form-data` PNG image (`201`), rejects disallowed `.pdf` files (`400`), verifies full Admin CRUD (`PUT`/`DELETE`) across users, categories, products, and orders, and tests `429` anti-bruteforce throttling via `createAuthLimiter`.
-  * **Coverage Thresholds**: Enforced via `@vitest/coverage-v8` (`lines/functions/statements >= 75%`, `branches >= 60%`).
+  * **Coverage Thresholds**: Enforced via `@vitest/coverage-v8` on active backend & API client modules (`lines/functions/statements >= 80%`, `branches >= 55%`).
 * **Admin Dashboard (`admin-dash/tests/redux.test.ts`)**: Tests Redux Toolkit store and `LayoutReducer` / `LanguageReducer` slices.
 
 #### 3. Automated Postman API Suite via Newman (`postman/`)

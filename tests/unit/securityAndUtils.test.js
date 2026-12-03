@@ -103,5 +103,41 @@ describe('Security & Utils - Unit Tests', () => {
         status: 401,
       });
     });
+
+    test('all remaining api client helper methods call expected endpoints', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ ok: true }),
+      });
+      vi.stubGlobal('fetch', mockFetch);
+
+      await api.auth.register({
+        firstName: 'A',
+        lastName: 'B',
+        email: 'a@b.com',
+        password: 'Password1',
+      });
+      await api.auth.getProfile();
+      await api.products.getAll();
+      await api.products.getById('123');
+      await api.products.getByCategory('shoes');
+      await api.orders.getMyOrders();
+      await api.orders.getById('456');
+      await api.categories.getAll();
+      await api.health();
+
+      expect(mockFetch).toHaveBeenCalledTimes(9);
+      const calledUrls = mockFetch.mock.calls.map((c) => c[0]);
+      expect(calledUrls.some((u) => u.endsWith('/users/register'))).toBe(true);
+      expect(calledUrls.some((u) => u.endsWith('/users/profile'))).toBe(true);
+      expect(calledUrls.some((u) => u.endsWith('/products'))).toBe(true);
+      expect(calledUrls.some((u) => u.endsWith('/products/123'))).toBe(true);
+      expect(calledUrls.some((u) => u.endsWith('/products/category/shoes'))).toBe(true);
+      expect(calledUrls.some((u) => u.endsWith('/orders/myorders'))).toBe(true);
+      expect(calledUrls.some((u) => u.endsWith('/orders/456'))).toBe(true);
+      expect(calledUrls.some((u) => u.endsWith('/categories'))).toBe(true);
+      expect(calledUrls.some((u) => u.endsWith('/health'))).toBe(true);
+    });
   });
 });
