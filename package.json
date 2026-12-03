@@ -9,7 +9,7 @@
     "frontend": "npm run dev --prefix frontend",
     "admin": "npm run dev --prefix admin-dash",
     "dev": "concurrently \"npm run frontend\" \"npm run backend\"",
-    "prepare": "husky",
+    "prepare": "husky || true",
     "test": "vitest run tests/unit tests/integration/api.test.js",
     "test:unit": "vitest run tests/unit",
     "test:api": "vitest run tests/integration/api.test.js",
