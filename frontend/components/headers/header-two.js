@@ -6,7 +6,6 @@ import Cart from "../containers/Cart";
 import CartContainer from "../containers/CartContainer";
 import TopBar from "./common/topbar-dark";
 import { Media, Container, Row, Col } from "reactstrap";
-import LogoImage from "./common/logo";
 import search from "../../public/assets/images/icon/search.png";
 import settings from "../../public/assets/images/icon/setting.png";
 import Currency from "./common/Currency";
@@ -36,29 +35,6 @@ const HeaderTwo = ({ logoName, headerClass, topClass, direction }) => {
         {/*Top Header Component*/}
         <TopBar topClass={topClass} />
 
-        <Container>
-          <Row>
-            <Col>
-              <div className="main-menu border-section border-top-0">
-                <div className="menu-left">
-                  <div className="navbar">
-                   
-                     
-                </div>
-                </div>
-                <div className="brand-logo layout2-logo">
-                  <LogoImage logo={logoName} />
-                </div>
-                <div className="menu-right pull-right">
-                  <div>
-                      
-                    
-                  </div>
-                </div>
-              </div>
-            </Col>
-          </Row>
-        </Container>
         <Container>
           <Row>
             <Col>
