@@ -9,6 +9,7 @@ const MasterProductDetail = ({
   title,
   des,
   variantChangeByColor,
+  addCart,
 }) => {
   let RatingStars = [];
   let rating = 5;
@@ -24,7 +25,7 @@ const MasterProductDetail = ({
         ) : (
           ""
         )}
-        
+        <h6>{product.title || product.name}</h6>
         {des ? <p>{product.description}</p> : ""}
         <h4>
           {currency.symbol}
@@ -39,8 +40,20 @@ const MasterProductDetail = ({
             </span>
           </del>
         </h4>
+        {addCart && (
+          <div className="mt-2">
+            <button
+              type="button"
+              className="btn btn-sm btn-solid"
+              data-testid="add-to-cart-btn"
+              onClick={addCart}
+            >
+              Add to Cart
+            </button>
+          </div>
+        )}
 
-        {product.variants.map((vari) => {
+        {(product.variants || []).map((vari) => {
           var findItem = uniqueTags.find((x) => x.color === vari.color);
           if (!findItem) uniqueTags.push(vari);
         })}
@@ -55,7 +68,7 @@ const MasterProductDetail = ({
           ""
         ) : (
           <>
-            {title !== "Product style 4" && uniqueTags[0].color ? (
+            {title !== "Product style 4" && uniqueTags[0]?.color ? (
               <ul className="color-variant">
                 {uniqueTags.map((vari, i) => {
                   return (

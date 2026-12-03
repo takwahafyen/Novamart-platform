@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
@@ -55,7 +56,22 @@ app.get('/api/health', (req, res) => {
 // Static uploads directory
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
+// Rate limiter factory for auth endpoints (anti-bruteforce)
+export const createAuthLimiter = (maxRequests = 20, windowMs = 15 * 60 * 1000) =>
+  rateLimit({
+    windowMs,
+    max: maxRequests,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: () => process.env.NODE_ENV === 'test' && process.env.ENABLE_RATE_LIMIT !== 'true',
+    message: { message: 'Too many authentication attempts, please try again later.' },
+  });
+
+const authLimiter = createAuthLimiter();
+
 // API Routes
+app.use('/api/users/login', authLimiter);
+app.use('/api/users/register', authLimiter);
 app.use('/api/users', userRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/categories', categoryRoutes);
@@ -72,7 +88,13 @@ app.use((err, req, res, next) => {
   if (process.env.NODE_ENV !== 'test') {
     console.error('Unhandled server error:', err);
   }
-  const statusCode = res.statusCode && res.statusCode !== 200 ? res.statusCode : 500;
+  const isClientUploadError =
+    err.name === 'MulterError' || err.message?.includes('Invalid file type');
+  const statusCode = isClientUploadError
+    ? 400
+    : res.statusCode && res.statusCode !== 200
+      ? res.statusCode
+      : 500;
   res.status(statusCode).json({
     message: err.message || 'Internal Server Error',
     stack: process.env.NODE_ENV === 'production' ? null : err.stack,

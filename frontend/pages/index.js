@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from "react";
-import axios from 'axios';
+import React from "react";
 import Banner from "./layouts/Fashion/Components/Banner";
 import CollectionBanner from "./layouts/Fashion/Components/Collection-Banner";
 import TopCollection from "../components/common/Collections/Collection3";
@@ -14,14 +13,6 @@ import Helmet from "react-helmet";
 import MasterFooter from "../components/footers/common/MasterFooter";
 
 const Fashion = () => {
-  const [products, setProducts] = useState([]);
-
-  useEffect(() => {
-    axios.get('/api/products') // Assurez-vous que cette URL pointe vers votre endpoint backend
-      .then(response => setProducts(response.data))
-      .catch(error => console.error("There was an error fetching the products!", error));
-  }, []);
-
   return (
     <>
       <Helmet>
@@ -31,9 +22,9 @@ const Fashion = () => {
       <HeaderOne logoName={"logo.png"} topClass="top-header" />
       <Banner />
       <CollectionBanner />
-      <TopCollection noTitle="null" backImage={true} type="fashion" title="top collection" subtitle="special offer" products={products} designClass="section-b-space p-t-0 ratio_asos px-2" noSlider="false" cartClass="cart-info cart-wrap" />
+      <TopCollection noTitle="null" backImage={true} type="fashion" title="top collection" subtitle="special offer" designClass="section-b-space p-t-0 ratio_asos px-2" noSlider="false" cartClass="cart-info cart-wrap" />
       <Parallax />
-      <SpecialProducts type="fashion" backImage={true} products={products} line={true} title="title1 section-t-space" inner="title-inner1" designClass="section-b-space p-t-0 ratio_asos" noSlider="true" cartClass="cart-info cart-wrap" />
+      <SpecialProducts type="fashion" backImage={true} line={true} title="title1 section-t-space" inner="title-inner1" designClass="section-b-space p-t-0 ratio_asos" noSlider="true" cartClass="cart-info cart-wrap" />
       <ServiceLayout sectionClass="border-section small-section" />
       <Blog type="fashion" title="title1" inner="title-inner1" />
       <Instagram type="fashion" />

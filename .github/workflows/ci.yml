@@ -22,7 +22,7 @@ jobs:
           cache-dependency-path: package.json
 
       - name: Install Root Dependencies
-        run: npm install
+        run: npm install --ignore-scripts
 
       - name: Validate Backend Syntax
         run: node --check backend/index.js
@@ -33,8 +33,28 @@ jobs:
           NODE_ENV: test
           JWT_SECRET: ci_test_jwt_secret_token_12345
 
+  admin-dash-tests:
+    name: Admin Dashboard Unit Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-dash
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Install Admin Dependencies & Run Vitest
+        run: |
+          npm install --legacy-peer-deps
+          npm test
+
   integration-and-newman:
-    name: Integration Tests (MongoDB) & Newman API Suite
+    name: Integration Tests, Coverage, Newman & k6 Load
     runs-on: ubuntu-latest
     services:
       mongodb:
@@ -58,16 +78,23 @@ jobs:
           cache-dependency-path: package.json
 
       - name: Install Root Dependencies
-        run: npm install
+        run: npm install --ignore-scripts
 
-      - name: Run Vitest + Supertest DB Integration Tests
-        run: npm run test:integration
+      - name: Run Vitest + Supertest Tests with Coverage Thresholds
+        run: npm run test:coverage
         env:
           NODE_ENV: test
           MONGO_TEST_URI: mongodb://127.0.0.1:27017/novamart_test
           JWT_SECRET: ci_test_jwt_secret_token_12345
 
-      - name: Seed Admin & Start Backend Server for Newman
+      - name: Upload Coverage Report Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 7
+
+      - name: Seed Admin & Start Backend Server for Newman & k6
         env:
           PORT: 5000
           NODE_ENV: test
@@ -88,8 +115,15 @@ jobs:
       - name: Run Automated Postman Collection via Newman
         run: npm run test:newman
 
+      - name: Run k6 Load & Latency Smoke Test
+        run: |
+          docker run --rm --network host \
+            -v "${{ github.workspace }}/tests/load:/scripts" \
+            -e BASE_URL=http://127.0.0.1:5000 \
+            grafana/k6 run /scripts/k6-smoke.js
+
   frontend-e2e:
-    name: Next.js Build & Playwright E2E
+    name: Next.js Build, Accessibility & Playwright E2E
     runs-on: ubuntu-latest
     services:
       mongodb:
@@ -111,7 +145,7 @@ jobs:
           node-version: 18
 
       - name: Install Root Dependencies
-        run: npm install
+        run: npm install --ignore-scripts
 
       - name: Install Frontend Dependencies & Build Next.js
         working-directory: frontend
@@ -145,7 +179,7 @@ jobs:
           curl -sf http://127.0.0.1:5000/api/health || (cat backend-e2e.log && exit 1)
           curl -sf http://127.0.0.1:3000 > /dev/null || (cat frontend-e2e.log && exit 1)
 
-      - name: Run Playwright E2E Tests
+      - name: Run Playwright E2E & Accessibility Tests
         run: npm run test:e2e
         env:
           E2E_BASE_URL: http://127.0.0.1:3000

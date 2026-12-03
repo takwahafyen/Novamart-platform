@@ -1,12 +1,40 @@
 import React, { useContext, useEffect, useState } from "react";
 import Slider from "react-slick";
-import axios from "axios";
 import ProductItems from "../product-box/ProductBox1";
 import { Row, Col, Container } from "reactstrap";
 import CartContext from "../../../helpers/cart";
 import { WishlistContext } from "../../../helpers/wishlist/WishlistContext";
 import PostLoader from "../PostLoader";
 import { CompareContext } from "../../../helpers/Compare/CompareContext";
+import api, { API_BASE_URL } from "../../../services/api";
+
+const SERVER_ORIGIN = API_BASE_URL.replace(/\/api$/, "");
+
+const normalizeProduct = (product) => {
+  const rawImages = Array.isArray(product.images) && product.images.length > 0
+    ? product.images
+    : ["/assets/images/placeholder.png"];
+
+  const images = rawImages.map((img) => {
+    if (typeof img === "string") {
+      const src = img.startsWith("/uploads") ? `${SERVER_ORIGIN}${img}` : img;
+      return { src };
+    }
+    return img;
+  });
+
+  return {
+    ...product,
+    id: product._id || product.id,
+    _id: product._id || product.id,
+    title: product.name || product.title || "Product",
+    name: product.name || product.title || "Product",
+    discount: product.discount || 0,
+    stock: product.countInStock ?? product.stock ?? 0,
+    variants: Array.isArray(product.variants) ? product.variants : [],
+    images,
+  };
+};
 
 const TopCollection = ({
   title,
@@ -32,13 +60,11 @@ const TopCollection = ({
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const response = await axios.get(
-          'http://localhost:5000/api/products/category/carte%20de%20visite'
-        );
-        console.log("API response:", response.data); // Log the full response to check its structure
-        setProducts(response.data.items || []);
-      } catch (error) {
-        console.error("Error fetching products:", error);
+        const data = await api.products.getAll();
+        const rawList = Array.isArray(data) ? data : data?.items || [];
+        setProducts(rawList.map(normalizeProduct));
+      } catch (err) {
+        console.error("Error fetching products:", err);
         setError("Failed to fetch products. Please try again later.");
       } finally {
         setLoading(false);
@@ -47,8 +73,6 @@ const TopCollection = ({
 
     fetchProducts();
   }, []);
-
-  console.log("Fetched products:", products); // Log the products to check if they are being set correctly
 
   return (
     <section className={designClass}>
@@ -83,7 +107,7 @@ const TopCollection = ({
           noSlider ? (
             <Row className="margin-default">
               {products.map((product, index) => (
-                <Col xl="3" sm="6" key={index}>
+                <Col xl="3" sm="6" key={product._id || index}>
                   <ProductItems
                     product={product}
                     backImage={backImage}
@@ -92,7 +116,7 @@ const TopCollection = ({
                     title={title}
                     cartClass={cartClass}
                     addCart={() => context.addToCart(product, quantity)}
-                    imgSrc={`http://localhost:5000${product.images[0]}`} // Using the new img src
+                    imgSrc={product.images?.[0]?.src || "/assets/images/placeholder.png"}
                   />
                 </Col>
               ))}
@@ -100,7 +124,7 @@ const TopCollection = ({
           ) : (
             <Slider {...productSlider} className="product-m no-arrow">
               {products.map((product, i) => (
-                <div key={i}>
+                <div key={product._id || i}>
                   <ProductItems
                     product={product}
                     title={title}
@@ -109,15 +133,14 @@ const TopCollection = ({
                     addCompare={() => comapreList.addToCompare(product)}
                     cartClass={cartClass}
                     backImage={backImage}
-                    imgSrc={`http://localhost:5000${product.images[0]}`} // Using the new img src
+                    imgSrc={product.images?.[0]?.src || "/assets/images/placeholder.png"}
                   />
                 </div>
               ))}
             </Slider>
           )
         ) : (
-          <div className="col-12 text-center">
-          </div>
+          <div className="col-12 text-center"></div>
         )}
       </Container>
     </section>
