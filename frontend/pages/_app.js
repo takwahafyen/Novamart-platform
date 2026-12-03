@@ -48,7 +48,7 @@ export default function MyApp({ Component, pageProps }) {
               {/* <Head>
               <link rel="icon" type="image/x-icon" href={favicon} />
             </Head> */}
-              <title>LD E-commerce website</title>
+              <title>NovaMart - E-Commerce Platform</title>
             </Helmet>
             <div>
               <SettingProvider>
