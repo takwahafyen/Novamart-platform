@@ -9,6 +9,7 @@ const MasterProductDetail = ({
   title,
   des,
   variantChangeByColor,
+  addCart,
 }) => {
   let RatingStars = [];
   let rating = 5;
@@ -39,6 +40,18 @@ const MasterProductDetail = ({
             </span>
           </del>
         </h4>
+        {addCart && (
+          <div className="mt-2">
+            <button
+              type="button"
+              className="btn btn-sm btn-solid"
+              data-testid="add-to-cart-btn"
+              onClick={addCart}
+            >
+              Add to Cart
+            </button>
+          </div>
+        )}
 
         {(product.variants || []).map((vari) => {
           var findItem = uniqueTags.find((x) => x.color === vari.color);

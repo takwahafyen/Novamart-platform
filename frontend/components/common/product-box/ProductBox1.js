@@ -114,7 +114,7 @@ const ProductItem = ({ product, addCart, backImage, des, addWishlist, cartClass,
           ""
         )}
       </div>
-      <MasterProductDetail product={product} productDetail={productDetail} currency={currency} uniqueTags={uniqueTags} title={title} des={des} variantChangeByColor={variantChangeByColor} />
+      <MasterProductDetail product={product} productDetail={productDetail} currency={currency} uniqueTags={uniqueTags} title={title} des={des} variantChangeByColor={variantChangeByColor} addCart={addCart} />
       <Modal isOpen={modal} toggle={toggle} className="modal-lg quickview-modal" centered>
         <ModalBody>
           <Row>
