@@ -195,15 +195,42 @@ feature/* ──(PR + CI Checks)──> dev ──(PR + Full Test Suite)──> 
 
 ---
 
-## ⚙️ CI/CD Pipeline
+## ⚙️ CI/CD Pipeline — How It Works
 
-| Workflow / Job | Trigger | Role |
-| :--- | :--- | :--- |
-| **`ci.yml` → `unit-and-smoke`** | Push / PR on `main`, `dev` | Backend syntax check, Vitest unit tests, and stateless API guard tests |
-| **`ci.yml` → `integration-and-newman`** | Push / PR on `main`, `dev` | Ephemeral `mongo:6.0` container, Supertest DB integration tests, and automated **Newman** Postman run |
-| **`ci.yml` → `frontend-e2e`** | Push / PR on `main`, `dev` | Next.js production build + **Playwright** headless Chromium E2E tests against live Backend & MongoDB |
-| **`ci.yml` → `docker-build-check`** | Push / PR on `main`, `dev` | Verifies production multi-stage `Dockerfile` builds cleanly before merge |
-| **`backend-docker.yml`** | Push on `main` | Re-verifies tests, then builds and publishes Docker image to GHCR |
+Every `push` or `pull_request` targeting `dev` or `main` automatically triggers the GitHub Actions CI/CD pipeline before any code can be merged or released.
+
+### 🔄 End-to-End CI/CD Flow
+
+```mermaid
+flowchart TD
+    Trigger["Git Push or Pull Request (dev / main)"] --> J1["Job 1: unit-and-smoke - ubuntu-latest VM"]
+    Trigger --> J2["Job 2: integration-and-newman - ubuntu-latest VM + mongo:6.0 Container"]
+    Trigger --> J3["Job 3: frontend-e2e - ubuntu-latest VM + mongo:6.0 Container"]
+    Trigger --> J4["Job 4: docker-build-check - ubuntu-latest VM"]
+
+    J1 & J2 & J3 & J4 -->|All Checks Green| Merge{"Merge to main"}
+    Merge -->|backend-docker.yml| Verify["verify-tests (npm test)"]
+    Verify --> GHCR["Build & Push Docker Image to GHCR"]
+    Merge -->|Auto-Deploy| Render["Render (Backend API)"]
+    Merge -->|Auto-Deploy| Vercel["Vercel (Next.js Storefront)"]
+```
+
+### 📌 Jobs, Called Tests & Execution Locations
+
+| Workflow & Job | Trigger | Tests / Commands Called | Where It Is Executed |
+| :--- | :--- | :--- | :--- |
+| **`ci.yml` → `unit-and-smoke`** | Every `push` & `PR` on `main`, `dev` | `node --check backend/index.js`<br>`npm run test:unit` (Vitest unit suite)<br>`npm run test:api` (Supertest guard smoke) | GitHub Actions ephemeral **`ubuntu-latest` VM** (Node.js 18, no database) |
+| **`ci.yml` → `integration-and-newman`** | Every `push` & `PR` on `main`, `dev` | `npm run test:integration` (Vitest + Supertest DB suite)<br>`node backend/scripts/seedAdmin.js` + `node backend/index.js`<br>`npm run test:newman` (Postman collection via **Newman**) | GitHub Actions **`ubuntu-latest` VM** connected to an ephemeral **`mongo:6.0` Docker container** (ports `27017:27017`, destroyed after job) |
+| **`ci.yml` → `frontend-e2e`** | Every `push` & `PR` on `main`, `dev` | `npm run build` (Next.js production build)<br>Starts Express (`:5000`) & Next.js (`:3000`)<br>`npm run test:e2e` (**Playwright** Chromium browser suite) | GitHub Actions **`ubuntu-latest` VM** with headless **Chromium** + Next.js + Express + ephemeral **`mongo:6.0` Docker container** |
+| **`ci.yml` → `docker-build-check`** | Every `push` & `PR` on `main`, `dev` | `docker build -t novamart-backend:ci-check .` | GitHub Actions **`ubuntu-latest` VM** (Docker Engine building multi-stage `node:18-alpine` image) |
+| **`backend-docker.yml` → `verify-tests`** | `push` to `main` (backend/Docker changes) | `npm test` (`vitest run tests/unit tests/integration/api.test.js`) | GitHub Actions **`ubuntu-latest` VM** (gates Docker release) |
+| **`backend-docker.yml` → `build-and-push`** | After `verify-tests` passes on `main` | `docker/build-push-action@v5` (`./Dockerfile`) | GitHub Actions Docker Buildx → pushes image to **`ghcr.io/takwahafyen/novamart-platform/backend`** |
+| **Continuous Deployment (CD)** | Merge / `push` to `main` | Backend Blueprint (`render.yaml`) & Frontend Next.js build | **Render** (`novamart-backend-yp4w.onrender.com`) & **Vercel** (`novamart-platform.vercel.app`) connected to **MongoDB Atlas** |
+
+### 🛡️ How Each Stage Protects Production
+1. **Before Pull Request Merge (`ci.yml`)**: All 4 parallel jobs must pass on GitHub Actions using isolated, ephemeral `mongo:6.0` Docker containers—guaranteeing production MongoDB Atlas data is never touched by tests.
+2. **Container Gate (`backend-docker.yml`)**: Docker images are only pushed to GHCR if `verify-tests` succeeds on `main`.
+3. **Live Cloud Deployment**: Once merged to `main`, Render runs `healthCheckPath: /api/health` before routing traffic, and Vercel serves the Next.js storefront configured with `NEXT_PUBLIC_API_URL`.
 
 ---
 
