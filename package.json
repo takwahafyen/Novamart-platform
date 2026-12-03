@@ -9,7 +9,12 @@
     "frontend": "npm run dev --prefix frontend",
     "admin": "npm run dev --prefix admin-dash",
     "dev": "concurrently \"npm run frontend\" \"npm run backend\"",
-    "test": "vitest run",
+    "test": "vitest run tests/unit tests/integration/api.test.js",
+    "test:unit": "vitest run tests/unit",
+    "test:api": "vitest run tests/integration/api.test.js",
+    "test:integration": "vitest run tests/integration",
+    "test:newman": "newman run postman/novamart.postman_collection.json -e postman/ci.postman_environment.json",
+    "test:e2e": "playwright test",
     "test:watch": "vitest",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down"
@@ -28,7 +33,9 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@playwright/test": "^1.48.0",
     "concurrently": "^8.2.2",
+    "newman": "^6.2.1",
     "nodemon": "^3.0.1",
     "supertest": "^7.0.0",
     "vitest": "^1.6.0"

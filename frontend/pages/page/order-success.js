@@ -37,7 +37,7 @@ const OrderSuccess = () => {
                                 {cartItems.map((item, i) =>
                                     <Row className="product-order-detail" key={i}>
                                         <Col xs="3" >
-                                            <Media src={item.images[0].src} alt=""
+                                            <Media src={item.images?.[0]?.src || item.images?.[0] || '/assets/images/placeholder.png'} alt=""
                                                 className="img-fluid blur-up lazyload" />
                                         </Col>
                                         <Col xs="3" className="order_detail">

@@ -2,8 +2,12 @@ import { describe, test, expect, vi } from 'vitest';
 import {
   registerSchema,
   loginSchema,
+  updateUserSchema,
   createOrderSchema,
+  updateOrderStatusSchema,
   addProductSchema,
+  updateProductSchema,
+  categorySchema,
 } from '../../backend/validators/schemas.js';
 import { validate } from '../../backend/middlewares/validate.js';
 
@@ -142,6 +146,32 @@ describe('Validation Schemas - Unit Tests', () => {
       };
       const result = addProductSchema.safeParse(payload);
       expect(result.success).toBe(false);
+    });
+  });
+
+  describe('updateProductSchema & categorySchema & updateOrderStatusSchema & updateUserSchema', () => {
+    test('updateProductSchema should allow partial updates', () => {
+      const result = updateProductSchema.safeParse({ price: '149.99' });
+      expect(result.success).toBe(true);
+      expect(result.data.price).toBe(149.99);
+    });
+
+    test('categorySchema should trim valid names and reject 1-char names', () => {
+      expect(categorySchema.safeParse({ name: 'A' }).success).toBe(false);
+      const valid = categorySchema.safeParse({ name: '  Electronics  ' });
+      expect(valid.success).toBe(true);
+      expect(valid.data.name).toBe('Electronics');
+    });
+
+    test('updateOrderStatusSchema should accept allowed enum values and reject invalid ones', () => {
+      expect(updateOrderStatusSchema.safeParse({ orderStatus: 'Shipped' }).success).toBe(true);
+      expect(updateOrderStatusSchema.safeParse({ orderStatus: 'LostInSpace' }).success).toBe(false);
+    });
+
+    test('updateUserSchema should normalize optional email', () => {
+      const result = updateUserSchema.safeParse({ email: '  NEW@MAIL.COM  ' });
+      expect(result.success).toBe(true);
+      expect(result.data.email).toBe('new@mail.com');
     });
   });
 });

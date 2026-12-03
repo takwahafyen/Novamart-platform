@@ -7,8 +7,8 @@ on:
     branches: [ main, dev ]
 
 jobs:
-  backend-audit:
-    name: Backend Lint & Health Validation
+  unit-and-smoke:
+    name: Unit Tests & API Guard Smoke
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -27,18 +27,80 @@ jobs:
       - name: Validate Backend Syntax
         run: node --check backend/index.js
 
-      - name: Run Backend Automated Tests
-        run: npm test
+      - name: Run Unit Tests & API Guard Tests
+        run: npm run test:unit && npm run test:api
         env:
           NODE_ENV: test
           JWT_SECRET: ci_test_jwt_secret_token_12345
 
-  frontend-build:
-    name: Frontend (Storefront) Build Check
+  integration-and-newman:
+    name: Integration Tests (MongoDB) & Newman API Suite
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
+    services:
+      mongodb:
+        image: mongo:6.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: 'npm'
+          cache-dependency-path: package.json
+
+      - name: Install Root Dependencies
+        run: npm install
+
+      - name: Run Vitest + Supertest DB Integration Tests
+        run: npm run test:integration
+        env:
+          NODE_ENV: test
+          MONGO_TEST_URI: mongodb://127.0.0.1:27017/novamart_test
+          JWT_SECRET: ci_test_jwt_secret_token_12345
+
+      - name: Seed Admin & Start Backend Server for Newman
+        env:
+          PORT: 5000
+          NODE_ENV: test
+          MONGO_URI: mongodb://127.0.0.1:27017/novamart_newman
+          JWT_SECRET: ci_test_jwt_secret_token_12345
+        run: |
+          node backend/scripts/seedAdmin.js
+          node backend/index.js > backend.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5000/api/health > /dev/null; then
+              echo "Backend is healthy!"
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:5000/api/health || (cat backend.log && exit 1)
+
+      - name: Run Automated Postman Collection via Newman
+        run: npm run test:newman
+
+  frontend-e2e:
+    name: Next.js Build & Playwright E2E
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:6.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -48,10 +110,61 @@ jobs:
         with:
           node-version: 18
 
-      - name: Install Frontend Dependencies
-        run: npm install --legacy-peer-deps
+      - name: Install Root Dependencies
+        run: npm install
 
-      - name: Build Next.js Application
-        run: npm run build
+      - name: Install Frontend Dependencies & Build Next.js
+        working-directory: frontend
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
         env:
-          NEXT_PUBLIC_API_URL: http://localhost:5000/api
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:5000/api
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start Backend & Frontend Servers
+        env:
+          PORT: 5000
+          NODE_ENV: test
+          MONGO_URI: mongodb://127.0.0.1:27017/novamart_e2e
+          JWT_SECRET: ci_test_jwt_secret_token_12345
+          CLIENT_URL: http://127.0.0.1:3000,http://localhost:3000
+        run: |
+          node backend/scripts/seedAdmin.js
+          node backend/index.js > backend-e2e.log 2>&1 &
+          npm run start --prefix frontend -- -p 3000 > frontend-e2e.log 2>&1 &
+          for i in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:5000/api/health > /dev/null && curl -sf http://127.0.0.1:3000 > /dev/null; then
+              echo "Backend & Frontend ready!"
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:5000/api/health || (cat backend-e2e.log && exit 1)
+          curl -sf http://127.0.0.1:3000 > /dev/null || (cat frontend-e2e.log && exit 1)
+
+      - name: Run Playwright E2E Tests
+        run: npm run test:e2e
+        env:
+          E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_API_URL: http://127.0.0.1:5000/api
+
+      - name: Upload Playwright Report on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  docker-build-check:
+    name: Docker Image Build Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Build Production Backend Docker Image
+        run: docker build -t novamart-backend:ci-check .

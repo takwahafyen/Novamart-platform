@@ -9,18 +9,28 @@ import Product from '../models/productModel.js';
  * - Decrements stock atomically
  * - Links order to authenticated user
  */
+const supportsTransactions = () => {
+  const topologyType = mongoose.connection?.getClient?.()?.topology?.description?.type;
+  return (
+    topologyType === 'ReplicaSetWithPrimary' ||
+    topologyType === 'ReplicaSetNoPrimary' ||
+    topologyType === 'Sharded'
+  );
+};
+
 export const createOrder = async (req, res) => {
   let session = null;
   let useTransaction = false;
 
-  try {
-    session = await mongoose.startSession();
-    session.startTransaction();
-    useTransaction = true;
-  } catch (err) {
-    // Standalone MongoDB does not support transactions; proceed without session
-    session = null;
-    useTransaction = false;
+  if (supportsTransactions()) {
+    try {
+      session = await mongoose.startSession();
+      session.startTransaction();
+      useTransaction = true;
+    } catch (err) {
+      session = null;
+      useTransaction = false;
+    }
   }
 
   try {
