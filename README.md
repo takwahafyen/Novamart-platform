@@ -20,7 +20,7 @@ NovaMart is a modern full-stack e-commerce ecosystem composed of a responsive cu
 | **Backend API** | Node.js 18 (ES Modules), Express.js, Mongoose ODM, JWT (`jsonwebtoken`), `bcryptjs`, Multer |
 | **Validation & Security** | Zod v3 schema validation, RBAC (`protect` + `admin` middlewares), Dynamic multi-origin CORS, Non-root Docker |
 | **Database** | MongoDB Atlas (Production) / `mongo:6.0` Docker Container (Local & CI) |
-| **Testing & QA** | **Vitest** (Unit), **Supertest** (HTTP/DB Integration), **Postman + Newman** (Automated API Suite), **Playwright** (E2E Browser) |
+| **Testing & QA** | **Vitest** + `@vitest/coverage-v8` (Unit & Coverage), **Supertest** (HTTP/DB Integration), **Postman + Newman** (API Contract), **Playwright** + `@axe-core/playwright` (E2E & Accessibility), **k6** (Load), **Husky** (`pre-push`) |
 | **DevOps & Hosting** | Docker (Multi-stage), Docker Compose, GitHub Actions CI/CD, GHCR, Render (Backend), Vercel (Frontend) |
 
 ---
@@ -32,12 +32,14 @@ The repository is organized as a modular monorepo:
 ```text
 ├── backend/                  # Express.js REST API, Mongoose Models, Controllers, Zod Validators
 ├── frontend/                 # Next.js Customer Storefront (SSR / CSR) + Centralized API Client
-├── admin-dash/               # Next.js Merchant Analytics & Catalog Dashboard
+├── admin-dash/               # Next.js Merchant Analytics & Catalog Dashboard (+ Redux Vitest Tests)
 ├── postman/                  # Postman Collection & CI Environment for Newman Automation
 ├── tests/
 │   ├── unit/                 # Fast isolated Vitest unit tests (Auth, Zod, Utils, API Client)
-│   ├── integration/          # Vitest + Supertest API & real MongoDB integration tests
-│   └── e2e/                  # Playwright full-stack browser journeys
+│   ├── integration/          # Vitest + Supertest API, Multer & real MongoDB integration tests
+│   ├── e2e/                  # Playwright full-stack browser & WCAG accessibility journeys
+│   └── load/                 # k6 load & latency smoke scripts
+├── .husky/                   # Local pre-push Git hook running fast unit & guard tests
 ├── .github/workflows/        # CI/CD Workflows (Unit, MongoDB Integration, Newman, Playwright E2E, Docker)
 ├── Dockerfile                # Multi-stage production container build for backend
 ├── docker-compose.yml        # Local multi-service orchestration (Backend + MongoDB)
@@ -66,11 +68,13 @@ NovaMart enforces a **4-layer automated testing pyramid** executed automatically
 
 | Test Layer | Tooling | Execution Environment | Database Used | Trigger / Timing |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. Unit Tests** | Vitest | Local machine & GitHub Actions (`ubuntu-latest`) | None (isolated mocks) | Local (`npm run test:unit`) + Every Push & PR |
-| **2. API Integration Tests** | Vitest + Supertest | GitHub Actions (`ubuntu-latest`) + Docker service | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`) |
-| **3. Automated API Contract** | Postman + **Newman** | GitHub Actions (`ubuntu-latest`) + live Backend + Docker service | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`) |
-| **4. End-to-End (E2E)** | **Playwright** (Chromium) | GitHub Actions (`ubuntu-latest`) + Next.js + Express + Docker service | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`) |
-| **5. Container Verification** | Docker Buildx | GitHub Actions (`ubuntu-latest`) | N/A | Every PR (`ci.yml`) & Release (`backend-docker.yml`) |
+| **1. Unit Tests & Hooks** | Vitest + **Husky** | Local `pre-push` hook & GitHub Actions (`ubuntu-latest`) | None (isolated mocks) | Before every `git push` + Every Push & PR |
+| **2. Admin Dashboard Tests** | Vitest (`admin-dash/`) | Local & GitHub Actions (`ubuntu-latest`) | None | Every Push & PR (`ci.yml`) |
+| **3. API Integration & Coverage** | Vitest + Supertest + `v8` | GitHub Actions (`ubuntu-latest`) + Docker service | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`, enforces ≥75% coverage) |
+| **4. Automated API Contract** | Postman + **Newman** | GitHub Actions (`ubuntu-latest`) + live Backend + Docker service | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`) |
+| **5. Load & Latency Smoke** | **k6** (`grafana/k6`) | GitHub Actions (`ubuntu-latest`) Docker container | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`, `p(95) < 500ms`) |
+| **6. E2E & Accessibility** | **Playwright** + **axe-core** | GitHub Actions (`ubuntu-latest`) + Next.js + Express + Docker service | **Ephemeral `mongo:6.0` container** | Every Push & PR (`ci.yml`) |
+| **7. Container Verification** | Docker Buildx | GitHub Actions (`ubuntu-latest`) | N/A | Every PR (`ci.yml`) & Release (`backend-docker.yml`) |
 
 > **Why ephemeral Docker `mongo:6.0` containers?** Automated tests never touch the production MongoDB Atlas database. Every CI run spins up a clean `mongo:6.0` container, seeds test data, verifies behavior, and tears down cleanly.
 
@@ -89,6 +93,9 @@ NovaMart enforces a **4-layer automated testing pyramid** executed automatically
   * User registration (`201`), duplicate email rejection (`400`), login (`200`/`401`), non-password edit preserving bcrypt hash, `/api/users/profile` without `password`, and admin-only user listing (`403` vs `200`).
   * Admin-only category & product creation (`403` vs `201`), public product listing & category lookup, and invalid ObjectId (`400`).
   * **Order & Stock Integrity**: Rejects orders exceeding `countInStock` (`400`), ignores client-tampered `cartTotal` / `orderStatus`, computes totals strictly server-side, decrements product stock in MongoDB, enforces order ownership (`403` for other users), and restricts status updates & `/api/dashboard/dashboard-data` to admins.
+  * **Multer File Upload & Rate Limit**: Uploads a real `multipart/form-data` PNG image (`201`), rejects disallowed `.pdf` files (`400`), verifies full Admin CRUD (`PUT`/`DELETE`) across users, categories, products, and orders, and tests `429` anti-bruteforce throttling via `createAuthLimiter`.
+  * **Coverage Thresholds**: Enforced via `@vitest/coverage-v8` (`lines/functions/statements >= 75%`, `branches >= 60%`).
+* **Admin Dashboard (`admin-dash/tests/redux.test.ts`)**: Tests Redux Toolkit store and `LayoutReducer` / `LanguageReducer` slices.
 
 #### 3. Automated Postman API Suite via Newman (`postman/`)
 * **`postman/novamart.postman_collection.json`** + **`postman/ci.postman_environment.json`**:
@@ -98,12 +105,14 @@ NovaMart enforces a **4-layer automated testing pyramid** executed automatically
   * `04 - Orders, Server Total & Stock Decrement`: Unauthenticated block (`401`), stock overflow rejection (`400`), valid order creation verifying server-calculated `cartTotal` (`201`), stock decrement confirmation (`10 -> 8`), `/myorders`, and admin-only status transition to `Shipped`.
   * `05 - Dashboard & Cleanup`: Admin dashboard metrics check (`200` vs `403`) and resource cleanup (`DELETE`).
 
-#### 4. End-to-End (E2E) Browser Tests (`tests/e2e/storefront.spec.js`)
+#### 4. End-to-End (E2E), Accessibility & Load Tests (`tests/e2e/` & `tests/load/`)
 * **Storefront Health**: Homepage loads in Chromium with zero uncaught runtime errors.
+* **Accessibility (`@axe-core/playwright`)**: Scans Homepage (`/`) and `/page/account/login` against WCAG 2.0 A/AA rules, asserting zero `critical` violations.
 * **Login Error UX**: Invalid login displays visible `.alert-danger` feedback.
 * **Register → Login Journey**: Registers a fresh account via UI, redirects to `/page/account/login`, logs in, redirects to `/`, and persists the JWT session in `localStorage`.
 * **Checkout Auth Guard**: Unauthenticated access to `/page/account/checkout` renders the login form instead of billing details.
-* **Full Checkout & Order Creation**: Seeds a real product & authenticated session, completes the Billing Details form, selects Cash On Delivery, intercepts `POST /api/orders` (`201` with server-calculated total), verifies redirection to `/page/order-success`, and confirms stock was decremented in MongoDB.
+* **Full UI Shopping & Checkout Journey + Teardown**: Seeds a test product via API, logs in through the Login UI, clicks **Add to cart** directly on the homepage product card, navigates to `/page/account/cart` → **Check Out**, completes Billing Details, intercepts `POST /api/orders` (`201` with server-calculated total), verifies redirection to `/page/order-success`, confirms stock was decremented in MongoDB, and deletes all E2E test records in `finally` teardown.
+* **Load & Latency Smoke (`tests/load/k6-smoke.js`)**: Runs 10 concurrent virtual users for 10s against `/api/health`, `/api/products`, and `/api/categories` asserting `< 1%` error rate and `p(95) < 500ms`.
 
 ---
 
@@ -204,11 +213,12 @@ Every `push` or `pull_request` targeting `dev` or `main` automatically triggers 
 ```mermaid
 flowchart TD
     Trigger["Git Push or Pull Request (dev / main)"] --> J1["Job 1: unit-and-smoke - ubuntu-latest VM"]
-    Trigger --> J2["Job 2: integration-and-newman - ubuntu-latest VM + mongo:6.0 Container"]
-    Trigger --> J3["Job 3: frontend-e2e - ubuntu-latest VM + mongo:6.0 Container"]
-    Trigger --> J4["Job 4: docker-build-check - ubuntu-latest VM"]
+    Trigger --> J1B["Job 2: admin-dash-tests - ubuntu-latest VM"]
+    Trigger --> J2["Job 3: integration-and-newman + k6 - ubuntu-latest VM + mongo:6.0"]
+    Trigger --> J3["Job 4: frontend-e2e + axe-core - ubuntu-latest VM + mongo:6.0"]
+    Trigger --> J4["Job 5: docker-build-check - ubuntu-latest VM"]
 
-    J1 & J2 & J3 & J4 -->|All Checks Green| Merge{"Merge to main"}
+    J1 & J1B & J2 & J3 & J4 -->|All Checks Green| Merge{"Merge to main"}
     Merge -->|backend-docker.yml| Verify["verify-tests (npm test)"]
     Verify --> GHCR["Build & Push Docker Image to GHCR"]
     Merge -->|Auto-Deploy| Render["Render (Backend API)"]
@@ -220,8 +230,9 @@ flowchart TD
 | Workflow & Job | Trigger | Tests / Commands Called | Where It Is Executed |
 | :--- | :--- | :--- | :--- |
 | **`ci.yml` → `unit-and-smoke`** | Every `push` & `PR` on `main`, `dev` | `node --check backend/index.js`<br>`npm run test:unit` (Vitest unit suite)<br>`npm run test:api` (Supertest guard smoke) | GitHub Actions ephemeral **`ubuntu-latest` VM** (Node.js 18, no database) |
-| **`ci.yml` → `integration-and-newman`** | Every `push` & `PR` on `main`, `dev` | `npm run test:integration` (Vitest + Supertest DB suite)<br>`node backend/scripts/seedAdmin.js` + `node backend/index.js`<br>`npm run test:newman` (Postman collection via **Newman**) | GitHub Actions **`ubuntu-latest` VM** connected to an ephemeral **`mongo:6.0` Docker container** (ports `27017:27017`, destroyed after job) |
-| **`ci.yml` → `frontend-e2e`** | Every `push` & `PR` on `main`, `dev` | `npm run build` (Next.js production build)<br>Starts Express (`:5000`) & Next.js (`:3000`)<br>`npm run test:e2e` (**Playwright** Chromium browser suite) | GitHub Actions **`ubuntu-latest` VM** with headless **Chromium** + Next.js + Express + ephemeral **`mongo:6.0` Docker container** |
+| **`ci.yml` → `admin-dash-tests`** | Every `push` & `PR` on `main`, `dev` | `npm test` (Vitest Redux store & slice tests in `admin-dash/`) | GitHub Actions ephemeral **`ubuntu-latest` VM** |
+| **`ci.yml` → `integration-and-newman`** | Every `push` & `PR` on `main`, `dev` | `npm run test:coverage` (Vitest + Supertest + `v8` thresholds)<br>`npm run test:newman` (**Newman** Postman suite)<br>`grafana/k6 run tests/load/k6-smoke.js` (**k6** load test) | GitHub Actions **`ubuntu-latest` VM** + ephemeral **`mongo:6.0` Docker container** + `grafana/k6` container |
+| **`ci.yml` → `frontend-e2e`** | Every `push` & `PR` on `main`, `dev` | `npm run build` (Next.js production build)<br>Starts Express (`:5000`) & Next.js (`:3000`)<br>`npm run test:e2e` (**Playwright** E2E + **axe-core** WCAG checks) | GitHub Actions **`ubuntu-latest` VM** with headless **Chromium** + Next.js + Express + ephemeral **`mongo:6.0` Docker container** |
 | **`ci.yml` → `docker-build-check`** | Every `push` & `PR` on `main`, `dev` | `docker build -t novamart-backend:ci-check .` | GitHub Actions **`ubuntu-latest` VM** (Docker Engine building multi-stage `node:18-alpine` image) |
 | **`backend-docker.yml` → `verify-tests`** | `push` to `main` (backend/Docker changes) | `npm test` (`vitest run tests/unit tests/integration/api.test.js`) | GitHub Actions **`ubuntu-latest` VM** (gates Docker release) |
 | **`backend-docker.yml` → `build-and-push`** | After `verify-tests` passes on `main` | `docker/build-push-action@v5` (`./Dockerfile`) | GitHub Actions Docker Buildx → pushes image to **`ghcr.io/takwahafyen/novamart-platform/backend`** |

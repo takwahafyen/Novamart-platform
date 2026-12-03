@@ -4,6 +4,9 @@ import CartContext from "../../../../helpers/cart";
 import { Container, Row, Col, Media, Input } from "reactstrap";
 import { CurrencyContext } from "../../../../helpers/Currency/CurrencyContext";
 import cart from "../../../../public/assets/images/icon-empty-cart.png";
+import { API_BASE_URL } from "../../../../services/api";
+
+const SERVER_ORIGIN = API_BASE_URL.replace(/\/api$/, "");
 
 const CartPage = () => {
   const context = useContext(CartContext);
@@ -62,21 +65,24 @@ const CartPage = () => {
                     </tr>
                   </thead>
                   {cartItems.map((item, index) => {
+                    const rawImg = item.images?.[0]?.src || item.images?.[0] || "/assets/images/placeholder.png";
+                    const imgSrc = typeof rawImg === "string" && rawImg.startsWith("/uploads") ? `${SERVER_ORIGIN}${rawImg}` : rawImg;
+                    const displayName = item.name || item.title;
                     return (
                       <tbody key={index}>
                         <tr>
                           <td>
                             <Link href={`/left-sidebar/product/${item.id}`}>
                               <Media
-                                src={`http://localhost:5000${item.images[0]}`}
-                                alt={item.name}
+                                src={imgSrc}
+                                alt={displayName}
                                 style={{ maxWidth: "100px" }}
                               />
                             </Link>
                           </td>
                           <td>
                             <Link href={`/left-sidebar/product/${item.id}`}>
-                              {item.name}
+                              {displayName}
                             </Link>
                             <div className="mobile-cart-content row">
                               <div className="col-xs-3">
@@ -193,7 +199,7 @@ const CartPage = () => {
                 <div>
                   <div className="col-sm-12 empty-cart-cls text-center">
                     <Media
-                      src={cart}
+                      src={cart?.src || cart}
                       className="img-fluid mb-4 mx-auto"
                       alt="Empty Cart"
                     />

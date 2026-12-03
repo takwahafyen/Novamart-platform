@@ -1,7 +1,9 @@
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
+import fs from 'fs';
+import path from 'path';
 import mongoose from 'mongoose';
 import request from 'supertest';
-import app from '../../backend/app.js';
+import app, { createAuthLimiter } from '../../backend/app.js';
 import User from '../../backend/models/User.mjs';
 import Category from '../../backend/models/Category.js';
 import Product from '../../backend/models/productModel.js';
@@ -21,7 +23,10 @@ describe('Full Database Integration Tests (Vitest + Supertest + MongoDB)', () =>
   let adminToken;
   let categoryId;
   let productId;
+  let multipartProductId;
+  let uploadedFilePaths = [];
   let orderId;
+  let otherCustomerId;
 
   beforeAll(async () => {
     await mongoose.connect(MONGO_TEST_URI, {
@@ -48,6 +53,12 @@ describe('Full Database Integration Tests (Vitest + Supertest + MongoDB)', () =>
   });
 
   afterAll(async () => {
+    for (const relPath of uploadedFilePaths) {
+      const fullPath = path.join(process.cwd(), relPath.replace(/^\//, ''));
+      if (fs.existsSync(fullPath)) {
+        fs.unlinkSync(fullPath);
+      }
+    }
     await Promise.all([
       User.deleteMany({}),
       Category.deleteMany({}),
@@ -253,6 +264,7 @@ describe('Full Database Integration Tests (Vitest + Supertest + MongoDB)', () =>
         password: 'Password123',
       });
       otherCustomerToken = bobRes.body.token;
+      otherCustomerId = bobRes.body._id;
 
       // Bob cannot read Alice's order
       const bobRead = await request(app)
@@ -296,6 +308,121 @@ describe('Full Database Integration Tests (Vitest + Supertest + MongoDB)', () =>
       expect(allowed.body.orderCount).toBe(1);
       expect(allowed.body.productCount).toBe(1);
       expect(allowed.body.categoryCount).toBe(1);
+    });
+  });
+
+  describe('Multer Multipart Upload & Admin CRUD Lifecycle', () => {
+    test('POST /api/products accepts multipart/form-data PNG image and rejects PDF files', async () => {
+      const pngBuffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+      const validUpload = await request(app)
+        .post('/api/products')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .field('name', 'Multipart Jacket')
+        .field('brand', 'NovaWear')
+        .field('quantity', '12')
+        .field('categoryId', categoryId)
+        .field('description', 'Product created with multipart form-data image upload.')
+        .field('price', '89.99')
+        .field('countInStock', '6')
+        .attach('images', pngBuffer, { filename: 'sample.png', contentType: 'image/png' });
+
+      expect(validUpload.status).toBe(201);
+      expect(validUpload.body.images[0]).toMatch(/^\/uploads\/.*-sample\.png$/);
+      multipartProductId = validUpload.body._id;
+      uploadedFilePaths.push(...validUpload.body.images);
+
+      const invalidUpload = await request(app)
+        .post('/api/products')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .field('name', 'Invalid File Product')
+        .field('brand', 'NovaWear')
+        .field('quantity', '5')
+        .field('categoryId', categoryId)
+        .field('description', 'Should fail because MIME type is application/pdf.')
+        .field('price', '19.99')
+        .field('countInStock', '5')
+        .attach('images', Buffer.from('%PDF-1.4'), {
+          filename: 'malicious.pdf',
+          contentType: 'application/pdf',
+        });
+
+      expect(invalidUpload.status).toBe(400);
+      expect(invalidUpload.body.message).toMatch(/Invalid file type/i);
+    });
+
+    test('Admin can update & delete users, categories, products, and orders', async () => {
+      // Update & delete product
+      const updatedProd = await request(app)
+        .put(`/api/products/${multipartProductId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ price: 95 });
+      expect(updatedProd.status).toBe(200);
+      expect(updatedProd.body.price).toBe(95);
+
+      const deletedProd = await request(app)
+        .delete(`/api/products/${multipartProductId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(deletedProd.status).toBe(200);
+
+      // List all orders & delete order
+      const allOrders = await request(app)
+        .get('/api/orders')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(allOrders.status).toBe(200);
+      expect(allOrders.body).toHaveLength(1);
+
+      const deletedOrder = await request(app)
+        .delete(`/api/orders/${orderId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(deletedOrder.status).toBe(200);
+
+      // Admin user by ID, update & delete
+      const userById = await request(app)
+        .get(`/api/users/${otherCustomerId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(userById.status).toBe(200);
+      expect(userById.body).not.toHaveProperty('password');
+
+      const userUpdated = await request(app)
+        .put(`/api/users/${otherCustomerId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ firstName: 'Bobby' });
+      expect(userUpdated.status).toBe(200);
+      expect(userUpdated.body.firstName).toBe('Bobby');
+
+      const userDeleted = await request(app)
+        .delete(`/api/users/${otherCustomerId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(userDeleted.status).toBe(200);
+
+      // Update & delete category
+      const catUpdated = await request(app)
+        .put(`/api/categories/${categoryId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Running Shoes' });
+      expect(catUpdated.status).toBe(200);
+      expect(catUpdated.body.name).toBe('Running Shoes');
+
+      const catDeleted = await request(app)
+        .delete(`/api/categories/${categoryId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(catDeleted.status).toBe(200);
+    });
+
+    test('createAuthLimiter blocks excessive requests with 429', async () => {
+      const express = (await import('express')).default;
+      const testApp = express();
+      process.env.ENABLE_RATE_LIMIT = 'true';
+      testApp.use('/limited', createAuthLimiter(2, 60000), (req, res) => res.json({ ok: true }));
+
+      expect((await request(testApp).get('/limited')).status).toBe(200);
+      expect((await request(testApp).get('/limited')).status).toBe(200);
+      const blocked = await request(testApp).get('/limited');
+      delete process.env.ENABLE_RATE_LIMIT;
+
+      expect(blocked.status).toBe(429);
+      expect(blocked.body.message).toMatch(/Too many authentication attempts/i);
     });
   });
 });

@@ -32,6 +32,7 @@ yarn-debug.log*
 yarn-error.log*
 
 # Test Reports & Artifacts
+coverage/
 playwright-report/
 test-results/
 newman/

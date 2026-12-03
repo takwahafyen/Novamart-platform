@@ -52,16 +52,12 @@ const ProductItem = ({ product, addCart, backImage, des, addWishlist, cartClass,
           {product.sale === true ? <span className="lable4">on sale</span> : ""}
         </div>
         <div className="front" onClick={clickProductDetail}>
-          <Media src={`${image ? image : product.images[0].src}`} className="img-fluid" alt="" />
+          <Media src={`${image ? image : product.images?.[0]?.src || "/assets/images/placeholder.png"}`} className="img-fluid" alt="" />
         </div>
-        {backImage ? (
-          product.images[1] === "undefined" ? (
-            "false"
-          ) : (
-            <div className="back" onClick={clickProductDetail}>
-              <Media src={`${image ? image : product.images[1].src}`} className="img-fluid m-auto" alt="" />
-            </div>
-          )
+        {backImage && product.images?.length > 1 ? (
+          <div className="back" onClick={clickProductDetail}>
+            <Media src={`${image ? image : product.images[1]?.src || product.images[0]?.src}`} className="img-fluid m-auto" alt="" />
+          </div>
         ) : (
           ""
         )}
