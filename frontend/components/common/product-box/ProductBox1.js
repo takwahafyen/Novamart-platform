@@ -62,8 +62,8 @@ const ProductItem = ({ product, addCart, backImage, des, addWishlist, cartClass,
           ""
         )}
 
-        <div className={cartClass}>
-          <button title="Add to cart" onClick={addCart}>
+        <div className={cartClass} style={{ zIndex: 10 }}>
+          <button type="button" title="Add to cart" onClick={addCart}>
             <i className="fa fa-shopping-cart" aria-hidden="true"></i>
           </button>
           <a href={null} title="Add to Wishlist" onClick={addWishlist}>

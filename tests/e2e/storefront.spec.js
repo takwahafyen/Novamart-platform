@@ -152,9 +152,15 @@ test.describe('NovaMart Storefront E2E Journeys', () => {
       await page.waitForURL('**/');
 
       // 3. On Homepage, wait for the seeded product card and click Add to cart in UI
-      const addToCartBtn = page.locator('button[title="Add to cart"]').first();
+      const productCard = page
+        .locator('.product-box', { hasText: 'E2E Classic Jacket' })
+        .first();
+      await expect(productCard).toBeVisible();
+      await productCard.scrollIntoViewIfNeeded();
+      await productCard.hover();
+      const addToCartBtn = productCard.locator('button[title="Add to cart"]');
       await expect(addToCartBtn).toBeVisible();
-      await addToCartBtn.click({ force: true });
+      await addToCartBtn.click();
 
       // Verify item was persisted into CartContext localStorage via UI click
       await expect

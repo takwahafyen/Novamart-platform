@@ -24,7 +24,7 @@ const MasterProductDetail = ({
         ) : (
           ""
         )}
-        
+        <h6>{product.title || product.name}</h6>
         {des ? <p>{product.description}</p> : ""}
         <h4>
           {currency.symbol}
