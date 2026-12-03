@@ -27,7 +27,7 @@ const MasterFooter = ({
 }) => {
   const [isOpen, setIsOpen] = useState();
   const [collapse, setCollapse] = useState(0);
-  const width = window.innerWidth <= 767;
+  const width = typeof window !== "undefined" ? window.innerWidth <= 767 : false;
   useEffect(() => {
     const changeCollapse = () => {
       if (window.innerWidth <= 767) {

@@ -154,7 +154,7 @@ const SideBar = () => {
                     </Col>
                     <Col xl="4">
                       <a href="#" className="mega-menu-banner">
-                        <Media src={fashion.src} alt="" className="img-fluid" />
+                        <Media src="/assets/images/mega-menu/fashion.jpg" alt="" className="img-fluid" />
                       </a>
                     </Col>
                   </Row>
